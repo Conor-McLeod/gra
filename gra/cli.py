@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from gra import github, memos, vault
+from gra import github, memos, notion, vault
 
 app = typer.Typer(
     add_completion=False,
@@ -56,6 +56,9 @@ views:
         direction: DESC
 ```
 """
+
+# Folder (relative to the vault root) that MLSys resource notes go in.
+RESOURCES_DIR = "Resources"
 
 VaultOption = Annotated[
     Path,
@@ -117,7 +120,11 @@ def new_gh(
     if ref.kind == "repo":
         path = vault_dir.expanduser() / REPOS_DIR / f"{ref.owner}-{ref.repo}.md"
     else:
-        path = vault_dir.expanduser() / GITHUB_DIR / f"{ref.owner}-{ref.repo}-{ref.number}.md"
+        path = (
+            vault_dir.expanduser()
+            / GITHUB_DIR
+            / f"{ref.owner}-{ref.repo}-{ref.number}.md"
+        )
     try:
         vault.check_writable(path)
     except (FileExistsError, FileNotFoundError) as exc:
@@ -142,7 +149,9 @@ def new_gh(
         parent = data.get("parent")
         frontmatter |= {
             "owner": ref.owner,
-            "fork of": f"{parent['owner']['login']}/{parent['name']}" if parent else None,
+            "fork of": f"{parent['owner']['login']}/{parent['name']}"
+            if parent
+            else None,
         }
         body = REPO_BODY
     else:
@@ -174,7 +183,11 @@ def transcripts_pull(
     ] = TRANSCRIPTS_DIR,
     url: Annotated[
         str,
-        typer.Option("--url", envvar="VOICE_MEMOS_URL", help="Base URL of the voice-memos Worker."),
+        typer.Option(
+            "--url",
+            envvar="VOICE_MEMOS_URL",
+            help="Base URL of the voice-memos Worker.",
+        ),
     ] = memos.DEFAULT_URL,
     token: Annotated[
         str | None,
@@ -217,7 +230,9 @@ def transcripts_pull(
             frontmatter: dict[str, object] = {
                 "created at": vault.now(),
                 "recorded": vault.to_local(memo["recorded"]),
-                "title": None if memos.is_default_title(memo.get("title")) else memo["title"],
+                "title": None
+                if memos.is_default_title(memo.get("title"))
+                else memo["title"],
             }
             body = f"\n{client.transcript(memo['key']).strip()}\n"
             vault.write_page(path, vault.render(frontmatter, body))
@@ -230,3 +245,66 @@ def transcripts_pull(
     if waiting:
         summary += f"; {waiting} still being transcribed"
     typer.echo(summary)
+
+
+@new_app.command("resource")
+def new_resource(
+    page: Annotated[
+        str,
+        typer.Argument(
+            help="URL or ID of a page in the Notion MLSys resources database."
+        ),
+    ],
+    vault_dir: VaultOption = vault.DEFAULT_VAULT,
+) -> None:
+    """Create a note for a resource in the Notion MLSys resources database.
+
+    The note is written to "Resources/TITLE.md" with frontmatter filled from
+    the Notion page, and an empty body. domain comes from the page's Topic:
+    Notion is the source of truth, so recategorise there. Status is left out
+    on purpose, since it changes over time.
+    """
+    try:
+        ref = notion.parse_ref(page)
+    except ValueError as exc:
+        raise _err(str(exc))
+
+    # The file name comes from the title, so only the folder can be checked
+    # before fetching; write_page still refuses to overwrite.
+    folder = vault_dir.expanduser() / RESOURCES_DIR
+    if not folder.is_dir():
+        raise _err(f"{folder} does not exist")
+
+    try:
+        fields = notion.resource_fields(notion.fetch(ref))
+    except RuntimeError as exc:
+        raise _err(str(exc))
+
+    if not fields["title"]:
+        raise _err(f"Notion page {ref.id} has no Title")
+    try:
+        path = folder / f"{vault.safe_filename(fields['title'])}.md"
+    except ValueError as exc:
+        raise _err(str(exc))
+
+    if not fields["topics"]:
+        _warn(
+            "the Notion page has no Topic; the note will show up under 'Needs a domain' "
+            "(set Topic in Notion)"
+        )
+
+    frontmatter: dict[str, object] = {
+        "created at": vault.now(),
+        "domain": fields["topics"] or None,
+        "resource": fields["type"],
+        "notion": ref.url,
+        "url": fields["url"],
+        "title": fields["title"],
+    }
+
+    try:
+        vault.write_page(path, vault.render(frontmatter))
+    except (FileExistsError, FileNotFoundError) as exc:
+        raise _err(str(exc))
+
+    typer.secho(f"Created {path}", fg=typer.colors.GREEN)
