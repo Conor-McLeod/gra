@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from gra import github, vault
+from gra import github, memos, vault
 
 app = typer.Typer(
     add_completion=False,
@@ -20,6 +20,15 @@ new_app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(new_app, name="new")
+
+transcripts_app = typer.Typer(
+    help="Voice memo transcripts from the voice-memos Worker.",
+    no_args_is_help=True,
+)
+app.add_typer(transcripts_app, name="transcripts")
+
+# Where transcript notes go. Symlinked into the vault, so it isn't under --vault.
+TRANSCRIPTS_DIR = Path.home() / "voice-memo-transcripts"
 
 # Folders (relative to the vault root) that GitHub notes go in.
 GITHUB_DIR = "Issues and PRs"
@@ -151,3 +160,73 @@ def new_gh(
         raise _err(str(exc))
 
     typer.secho(f"Created {path}", fg=typer.colors.GREEN)
+
+
+@transcripts_app.command("pull")
+def transcripts_pull(
+    out_dir: Annotated[
+        Path,
+        typer.Option(
+            "--dir",
+            envvar="GRA_TRANSCRIPTS_DIR",
+            help="Folder the transcript notes are written to.",
+        ),
+    ] = TRANSCRIPTS_DIR,
+    url: Annotated[
+        str,
+        typer.Option("--url", envvar="VOICE_MEMOS_URL", help="Base URL of the voice-memos Worker."),
+    ] = memos.DEFAULT_URL,
+    token: Annotated[
+        str | None,
+        typer.Option(
+            "--token",
+            envvar="VOICE_MEMOS_TOKEN",
+            show_default=False,
+            help="The Worker's API token (better set as VOICE_MEMOS_TOKEN).",
+        ),
+    ] = None,
+) -> None:
+    """Pull transcripts that aren't in the transcripts folder yet.
+
+    Each memo becomes "<key>.md" (its three-word key, e.g.
+    amber-falcon-river.md) with when it was recorded in the frontmatter and
+    the cleaned transcript as the body. A memo whose note already exists is
+    skipped, so edited notes are never overwritten; memos still being
+    transcribed are picked up next time.
+    """
+    if not token:
+        raise _err("no API token: set VOICE_MEMOS_TOKEN (or pass --token)")
+    out_dir = out_dir.expanduser()
+    if not out_dir.is_dir():
+        raise _err(f"{out_dir} does not exist")
+
+    client = memos.Client(url, token)
+    pulled = waiting = 0
+    try:
+        for memo in client.memos():
+            path = out_dir / f"{memo['key']}.md"
+            if path.exists():
+                continue
+            if not memo.get("recorded"):
+                _warn(f"{memo['key']} has no recording date; skipping it")
+                continue
+            if not memo.get("transcribed"):
+                waiting += 1
+                continue
+
+            frontmatter: dict[str, object] = {
+                "created at": vault.now(),
+                "recorded": vault.to_local(memo["recorded"]),
+                "title": None if memos.is_default_title(memo.get("title")) else memo["title"],
+            }
+            body = f"\n{client.transcript(memo['key']).strip()}\n"
+            vault.write_page(path, vault.render(frontmatter, body))
+            typer.secho(f"Created {path}", fg=typer.colors.GREEN)
+            pulled += 1
+    except RuntimeError as exc:
+        raise _err(str(exc))
+
+    summary = f"Pulled {pulled} transcript{'' if pulled == 1 else 's'}"
+    if waiting:
+        summary += f"; {waiting} still being transcribed"
+    typer.echo(summary)
