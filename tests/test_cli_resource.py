@@ -61,6 +61,7 @@ def fake_ntn(tmp_path, monkeypatch):
 def vault_dir(tmp_path):
     root = tmp_path / "vault"
     (root / "Resources").mkdir(parents=True)
+    (root / "Books").mkdir(parents=True)
     return root
 
 
@@ -160,3 +161,61 @@ def test_no_topic_warns(fake_ntn, vault_dir):
     assert "Needs a domain" in result.output
     note = (vault_dir / "Resources" / "Introduction to tensor core arithmetic.md").read_text()
     assert "domain:\nresource:" in note
+
+
+def _book_page(title="Designing Data-Intensive Applications", type_name="book"):
+    page = json.loads(json.dumps(PAGE))
+    page["properties"]["Title"]["title"] = [{"plain_text": title}]
+    page["properties"]["Type"]["select"] = {"name": type_name}
+    return page
+
+
+@pytest.mark.parametrize("type_name", ["book", "Book"])
+def test_writes_book_in_subfolder(fake_ntn, vault_dir, type_name):
+    fake_ntn(stdout=json.dumps(_book_page(type_name=type_name)))
+    result = run(PAGE_URL, "--vault", str(vault_dir))
+    assert result.exit_code == 0, result.output
+
+    note_path = (
+        vault_dir
+        / "Books"
+        / "Designing Data-Intensive Applications"
+        / "Designing Data-Intensive Applications.md"
+    )
+    assert note_path.is_file()
+    lines = note_path.read_text().splitlines()
+    assert lines[0] == "---"
+    assert lines[1].startswith("created at: 20")
+    assert lines[2:] == [
+        "domain:",
+        "  - GPU kernels",
+        "  - hardware architecture",
+        f"resource: {type_name}",
+        "notion: https://app.notion.com/p/3fea39e73411819ebc7ec5b1761f5e2e",
+        "url: https://simonveitner.substack.com/p/introduction-to-tensor-core-arithmetic",
+        "title: Designing Data-Intensive Applications",
+        "---",
+    ]
+    assert not (vault_dir / "Resources" / "Designing Data-Intensive Applications.md").exists()
+
+
+def test_book_missing_books_folder(fake_ntn, tmp_path):
+    (tmp_path / "Resources").mkdir()
+    fake_ntn(stdout=json.dumps(_book_page()))
+    result = run(PAGE_URL, "--vault", str(tmp_path))
+    assert result.exit_code == 1
+    assert "Books does not exist" in result.output
+
+
+def test_book_refuses_existing_book_folder(fake_ntn, vault_dir):
+    book_dir = vault_dir / "Books" / "Designing Data-Intensive Applications"
+    book_dir.mkdir()
+    existing = book_dir / "Chapter 1.md"
+    existing.write_text("notes")
+    fake_ntn(stdout=json.dumps(_book_page()))
+
+    result = run(PAGE_URL, "--vault", str(vault_dir))
+    assert result.exit_code == 1
+    assert "already exists" in result.output
+    assert existing.read_text() == "notes"
+    assert not (book_dir / "Designing Data-Intensive Applications.md").exists()

@@ -48,7 +48,7 @@ opened: 2026-10-01T09:30:00
 ### `gra new resource <NOTION-URL-OR-ID>`
 
 Creates a note for a resource in the Notion database **MLSys resources** at
-`Resources/TITLE.md`.
+`Resources/TITLE.md`, or at `Books/TITLE/TITLE.md` when Type is `book`.
 
 ```sh
 gra new resource https://app.notion.com/p/3fea39e73411819ebc7ec5b1761f5e2e
@@ -79,7 +79,9 @@ title: Introduction to tensor core arithmetic
   `ntn login`, or with `NOTION_API_TOKEN` set. gra runs
   `ntn api v1/pages/ID` with a pinned Notion API version. `ntn doctor` checks
   the setup.
-- The `Resources/` folder must already exist in the vault.
+- The `Resources/` folder (and `Books/` for books) must already exist in the
+  vault. For books, gra creates `Books/TITLE/` and stops with an error if it
+  already exists.
 
 ## Development
 

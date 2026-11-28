@@ -57,8 +57,9 @@ views:
 ```
 """
 
-# Folder (relative to the vault root) that MLSys resource notes go in.
+# Folders (relative to the vault root) that MLSys resource notes go in.
 RESOURCES_DIR = "Resources"
+BOOKS_DIR = "Books"
 
 VaultOption = Annotated[
     Path,
@@ -259,21 +260,17 @@ def new_resource(
 ) -> None:
     """Create a note for a resource in the Notion MLSys resources database.
 
-    The note is written to "Resources/TITLE.md" with frontmatter filled from
-    the Notion page, and an empty body. domain comes from the page's Topic:
-    Notion is the source of truth, so recategorise there. Status is left out
-    on purpose, since it changes over time.
+    Regular resources are written to "Resources/TITLE.md" with frontmatter
+    filled from the Notion page, and an empty body. Books (Type = book) are
+    written to "Books/TITLE/TITLE.md" in a new folder so additional book notes
+    can live alongside it. domain comes from the page's Topic: Notion is the
+    source of truth, so recategorise there. Status is left out on purpose,
+    since it changes over time.
     """
     try:
         ref = notion.parse_ref(page)
     except ValueError as exc:
         raise _err(str(exc))
-
-    # The file name comes from the title, so only the folder can be checked
-    # before fetching; write_page still refuses to overwrite.
-    folder = vault_dir.expanduser() / RESOURCES_DIR
-    if not folder.is_dir():
-        raise _err(f"{folder} does not exist")
 
     try:
         fields = notion.resource_fields(notion.fetch(ref))
@@ -283,9 +280,29 @@ def new_resource(
     if not fields["title"]:
         raise _err(f"Notion page {ref.id} has no Title")
     try:
-        path = folder / f"{vault.safe_filename(fields['title'])}.md"
+        stem = vault.safe_filename(fields["title"])
     except ValueError as exc:
         raise _err(str(exc))
+
+    is_book = (fields["type"] or "").strip().lower() == "book"
+    root = vault_dir.expanduser()
+    if is_book:
+        books_dir = root / BOOKS_DIR
+        if not books_dir.is_dir():
+            raise _err(f"{books_dir} does not exist")
+        book_dir = books_dir / stem
+        if book_dir.exists():
+            raise _err(f"{book_dir} already exists")
+        path = book_dir / f"{stem}.md"
+    else:
+        folder = root / RESOURCES_DIR
+        if not folder.is_dir():
+            raise _err(f"{folder} does not exist")
+        path = folder / f"{stem}.md"
+        try:
+            vault.check_writable(path)
+        except (FileExistsError, FileNotFoundError) as exc:
+            raise _err(str(exc))
 
     if not fields["topics"]:
         _warn(
@@ -301,6 +318,9 @@ def new_resource(
         "url": fields["url"],
         "title": fields["title"],
     }
+
+    if is_book:
+        book_dir.mkdir()
 
     try:
         vault.write_page(path, vault.render(frontmatter))
