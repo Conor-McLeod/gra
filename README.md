@@ -83,6 +83,38 @@ title: Introduction to tensor core arithmetic
   vault. For books, gra creates `Books/TITLE/` and stops with an error if it
   already exists.
 
+### `gra new dsa <NOTION-URL-OR-ID>`
+
+Creates a note for a problem in the Notion database **DSA Problems** at
+`DSA/NUMBER NAME.md`, e.g. `DSA/1 Two Sum.md`.
+
+```sh
+gra new dsa https://app.notion.com/p/40ea39e73411801cab09ff4575e6709c
+gra new dsa 40ea39e73411801cab09ff4575e6709c
+```
+
+```yaml
+created at: 2026-11-30T14:03:12
+domain:
+  - DSA
+number: 1
+title: Two Sum
+difficulty: Easy
+category:             # from Category
+  - Array & Hashing
+list:                 # from List
+  - Blind 75
+notion: https://app.notion.com/p/40ea39e73411801cab09ff4575e6709c
+url: https://leetcode.com/problems/two-sum/
+```
+
+- Takes the same kinds of argument as `new resource` (a Notion page URL or
+  a bare page ID), and refuses pages that aren't in DSA Problems.
+- `domain` is always `DSA`.
+- Status is left out on purpose. It changes over time and stays in Notion.
+- If the page has no Number, the file name is just the name, with a warning.
+- The `DSA/` folder must already exist in the vault.
+
 ## Development
 
 ```sh

@@ -1,9 +1,9 @@
 """Notion access helpers for gra.
 
-Fetches pages from the MLSys resources database by shelling out to Notion's
-official CLI ``ntn``, so authentication is whatever ``ntn login`` already set
-up (or ``NOTION_API_TOKEN``, which ``ntn`` reads itself). gra only reads from
-Notion; it never writes to it.
+Fetches pages from the MLSys resources and DSA Problems databases by
+shelling out to Notion's official CLI ``ntn``, so authentication is whatever
+``ntn login`` already set up (or ``NOTION_API_TOKEN``, which ``ntn`` reads
+itself). gra only reads from Notion; it never writes to it.
 
 ``ntn`` is in beta, so every call to it and all reading of its output lives in
 this module. It is called as ``ntn api v1/pages/ID`` with a pinned
@@ -25,10 +25,28 @@ from urllib.parse import parse_qs, urlsplit
 # (notably `parent.data_source_id`) doesn't change under us.
 API_VERSION = "2026-03-11"
 
-# The MLSys resources database, and its (only) data source. A page counts as
-# a resource if its parent is either.
-RESOURCES_DATABASE_ID = "3f3a39e7-3411-802a-b0b1-c942a2416bb7"
-RESOURCES_DATA_SOURCE_ID = "3f3a39e7-3411-8095-80f7-000b7e21a5bd"
+
+
+@dataclass(frozen=True)
+class Database:
+    """A Notion database gra reads from. A page belongs to it if its parent is
+    the database or its (only) data source."""
+
+    name: str
+    database_id: str
+    data_source_id: str
+
+
+RESOURCES = Database(
+    name="MLSys resources",
+    database_id="3f3a39e7-3411-802a-b0b1-c942a2416bb7",
+    data_source_id="3f3a39e7-3411-8095-80f7-000b7e21a5bd",
+)
+DSA_PROBLEMS = Database(
+    name="DSA Problems",
+    database_id="40ea39e7-3411-808d-9d04-fff090f70993",
+    data_source_id="40ea39e7-3411-80e8-99dc-000bfafb3c60",
+)
 
 # A page ID: 32 hex digits, optionally dashed 8-4-4-4-12.
 _ID = r"[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}"
@@ -117,12 +135,11 @@ def _error_message(error: dict[str, Any], ref: Ref) -> str:
     return f"Notion API error ({code or 'unknown'}): {error.get('message', '')}".rstrip(": ")
 
 
-def fetch(ref: Ref) -> dict[str, Any]:
+def fetch(ref: Ref, database: Database = RESOURCES) -> dict[str, Any]:
     """Fetch the Notion API page object for ``ref`` via ``ntn``.
 
     Raises ``RuntimeError`` if ``ntn`` is missing, you aren't signed in, the
-    page isn't found or access is denied, or the page isn't in MLSys
-    resources.
+    page isn't found or access is denied, or the page isn't in ``database``.
     """
     if shutil.which("ntn") is None:
         raise RuntimeError(
@@ -155,10 +172,10 @@ def fetch(ref: Ref) -> dict[str, Any]:
 
     parent = page.get("parent") or {}
     if not (
-        _same_id(parent.get("data_source_id"), RESOURCES_DATA_SOURCE_ID)
-        or _same_id(parent.get("database_id"), RESOURCES_DATABASE_ID)
+        _same_id(parent.get("data_source_id"), database.data_source_id)
+        or _same_id(parent.get("database_id"), database.database_id)
     ):
-        raise RuntimeError(f"Notion page {ref.id} is not in the MLSys resources database")
+        raise RuntimeError(f"Notion page {ref.id} is not in the {database.name} database")
     return page
 
 
@@ -170,6 +187,16 @@ def _property(page: dict[str, Any], name: str, kind: str) -> Any:
     return prop.get(kind)
 
 
+def _plain_title(page: dict[str, Any], name: str) -> str:
+    parts = _property(page, name, "title") or []
+    return "".join(part.get("plain_text", "") for part in parts).strip()
+
+
+def _names(page: dict[str, Any], name: str) -> list[str]:
+    options = _property(page, name, "multi_select") or []
+    return [option["name"] for option in options if option.get("name")]
+
+
 def resource_fields(page: dict[str, Any]) -> dict[str, Any]:
     """Pull the MLSys resources fields out of a Notion API page object.
 
@@ -177,12 +204,30 @@ def resource_fields(page: dict[str, Any]) -> dict[str, Any]:
     (str or None) and ``topics`` (list of str). Status is left out on
     purpose: it changes over time and stays in Notion.
     """
-    title_parts = _property(page, "Title", "title") or []
     select = _property(page, "Type", "select") or {}
-    topics = _property(page, "Topic", "multi_select") or []
     return {
-        "title": "".join(part.get("plain_text", "") for part in title_parts).strip(),
+        "title": _plain_title(page, "Title"),
         "url": _property(page, "URL", "url") or None,
         "type": select.get("name") or None,
-        "topics": [topic["name"] for topic in topics if topic.get("name")],
+        "topics": _names(page, "Topic"),
+    }
+
+
+def problem_fields(page: dict[str, Any]) -> dict[str, Any]:
+    """Pull the DSA Problems fields out of a Notion API page object.
+
+    Returns ``title`` (str, may be empty), ``number`` (int or None),
+    ``difficulty`` (str or None), ``categories`` and ``lists`` (lists of str)
+    and ``url`` (str or None). Status is left out on purpose: it changes over
+    time and stays in Notion.
+    """
+    number = _property(page, "Number", "number")
+    difficulty = _property(page, "Difficulty", "select") or {}
+    return {
+        "title": _plain_title(page, "Name"),
+        "number": int(number) if isinstance(number, (int, float)) else None,
+        "difficulty": difficulty.get("name") or None,
+        "categories": _names(page, "Category"),
+        "lists": _names(page, "List"),
+        "url": _property(page, "Link", "url") or None,
     }

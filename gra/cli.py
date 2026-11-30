@@ -61,6 +61,11 @@ views:
 RESOURCES_DIR = "Resources"
 BOOKS_DIR = "Books"
 
+# Folder (relative to the vault root) that DSA problem notes go in, and the
+# domain they all get.
+DSA_DIR = "DSA"
+DSA_DOMAIN = "DSA"
+
 VaultOption = Annotated[
     Path,
     typer.Option(
@@ -321,6 +326,67 @@ def new_resource(
 
     if is_book:
         book_dir.mkdir()
+
+    try:
+        vault.write_page(path, vault.render(frontmatter))
+    except (FileExistsError, FileNotFoundError) as exc:
+        raise _err(str(exc))
+
+    typer.secho(f"Created {path}", fg=typer.colors.GREEN)
+
+
+@new_app.command("dsa")
+def new_dsa(
+    page: Annotated[
+        str,
+        typer.Argument(help="URL or ID of a page in the Notion DSA Problems database."),
+    ],
+    vault_dir: VaultOption = vault.DEFAULT_VAULT,
+) -> None:
+    """Create a note for a problem in the Notion DSA Problems database.
+
+    The note is written to "DSA/NUMBER NAME.md" (e.g. "DSA/1 Two Sum.md") with frontmatter filled from the Notion page, and an empty body.
+    Status is left out on purpose, since it changes over time.
+    """
+    try:
+        ref = notion.parse_ref(page)
+    except ValueError as exc:
+        raise _err(str(exc))
+
+    try:
+        fields = notion.problem_fields(notion.fetch(ref, notion.DSA_PROBLEMS))
+    except RuntimeError as exc:
+        raise _err(str(exc))
+
+    if not fields["title"]:
+        raise _err(f"Notion page {ref.id} has no Name")
+    name = fields["title"]
+    if fields["number"] is not None:
+        name = f"{fields['number']} {name}"
+    else:
+        _warn("the Notion page has no Number; the file name won't start with one")
+    try:
+        stem = vault.safe_filename(name)
+    except ValueError as exc:
+        raise _err(str(exc))
+
+    path = vault_dir.expanduser() / DSA_DIR / f"{stem}.md"
+    try:
+        vault.check_writable(path)
+    except (FileExistsError, FileNotFoundError) as exc:
+        raise _err(str(exc))
+
+    frontmatter: dict[str, object] = {
+        "created at": vault.now(),
+        "domain": [DSA_DOMAIN],
+        "number": fields["number"],
+        "title": fields["title"],
+        "difficulty": fields["difficulty"],
+        "category": fields["categories"] or None,
+        "list": fields["lists"] or None,
+        "notion": ref.url,
+        "url": fields["url"],
+    }
 
     try:
         vault.write_page(path, vault.render(frontmatter))
