@@ -60,17 +60,21 @@ def to_local(timestamp: str) -> datetime:
     return parsed.astimezone().replace(tzinfo=None)
 
 
-def render(frontmatter: dict[str, Any], body: str = "") -> str:
-    """Render a page: ``---``-fenced YAML frontmatter followed by ``body``."""
-    yaml_text = yaml.dump(
-        frontmatter,
+def dump_yaml(mapping: dict[str, Any]) -> str:
+    """Render ``mapping`` as YAML the way the vault writes frontmatter."""
+    return yaml.dump(
+        mapping,
         Dumper=_VaultDumper,
         sort_keys=False,
         allow_unicode=True,
         default_flow_style=False,
         width=10_000,
     )
-    return f"---\n{yaml_text}---\n{body}"
+
+
+def render(frontmatter: dict[str, Any], body: str = "") -> str:
+    """Render a page: ``---``-fenced YAML frontmatter followed by ``body``."""
+    return f"---\n{dump_yaml(frontmatter)}---\n{body}"
 
 
 # Characters that can't go in a page's file name: illegal on some OS

@@ -1,10 +1,14 @@
 # gra
 
-A small CLI for creating new pages in my Obsidian vault.
+A small CLI for managing my Obsidian vault.
 
-Pages are written with YAML frontmatter in the format Obsidian uses and an
-empty body. gra never overwrites an existing page and never creates folders:
-it stops with an error if the page already exists or its folder is missing.
+`gra new` creates pages, written with YAML frontmatter in the format Obsidian
+uses and an empty body. It never overwrites an existing page and never
+creates folders: it stops with an error if the page already exists or its
+folder is missing.
+
+`gra meta` is the only part of gra that changes existing pages, and only
+their frontmatter, under the guarantees described below.
 
 ## Install
 
@@ -114,6 +118,67 @@ url: https://leetcode.com/problems/two-sum/
 - Status is left out on purpose. It changes over time and stays in Notion.
 - If the page has no Number, the file name is just the name, with a warning.
 - The `DSA/` folder must already exist in the vault.
+
+### `gra meta`: edit frontmatter
+
+Edits the YAML frontmatter of existing notes without touching anything else.
+
+```sh
+gra meta values domain                        # count a key's values (read-only)
+gra meta move domain tags                     # dry run: print the diff
+gra meta move domain tags --apply             # write it
+gra meta replace domain "GPU kernels" cuda --apply
+gra meta remove type --if-empty --no-recurse --apply
+gra meta rename opened published -p "Issues and PRs" --apply
+gra meta set status seen --where domain=cuda --apply
+gra meta add tags python/stdlib -p os.md -p sys.md --apply
+gra meta drop tags draft --has tags --apply
+```
+
+| Command | Does |
+|---|---|
+| `set KEY VALUE...` | Set a value, or a list with several values or `--list`. `--create` adds frontmatter to notes without any. |
+| `add KEY VALUE...` | Add items to a list key, creating it if missing and skipping items already there. |
+| `drop KEY VALUE...` | Remove items. A key left empty is removed. |
+| `replace KEY OLD NEW` | Replace a single value, or an item in a list. |
+| `remove KEY` | Remove a key. `--if-empty` only where it has no value. |
+| `rename OLD NEW` | Rename a key. Its value lines are kept exactly as written. |
+| `move SRC DEST` | Move SRC's values into list DEST and remove SRC. If DEST is missing it takes SRC's place; an empty SRC is just removed. |
+| `values KEY` | Count values across notes. Read-only. |
+
+**Which notes.** By default, every Markdown file in the vault (`--no-recurse`
+for the root only). Narrow it with `-p/--path` (a file or folder, repeatable),
+`--has KEY` and `--where KEY=VALUE` (VALUE, or a list containing it). `set` and
+`add` refuse to run without one of these; use `-p .` for the whole vault.
+Hidden folders (`.obsidian`, `.git`, ...) and symlinks are never followed, so
+the symlinked voice memo transcripts, which aren't in git, are out of reach.
+
+**Line-level edits.** The frontmatter is split into one block per key (the
+key line and its indented or `- ` lines). Only the blocks for the keys an
+edit touches are rewritten; every other line, including comments, quoting,
+blank lines and the whole body, is kept byte for byte. A removed key's lines
+are deleted, and frontmatter left with no keys is removed along with its
+fences.
+
+**Safety.**
+
+- Dry run by default: the diff is printed and nothing is written until
+  `--apply`.
+- The block split is only trusted when parsing each block alone agrees with
+  parsing the whole frontmatter. Files that don't fit are refused, not
+  guessed at: invalid YAML, duplicate keys, block scalars with blank lines,
+  CRLF line endings, a byte-order mark, or no closing `---`. Any refusal
+  blocks `--apply` for the whole run.
+- Every edit is re-parsed before it's written: the body must be unchanged
+  and the data exactly what the operation intended.
+- `--apply` refuses unless every file it would change is tracked by git and
+  has no uncommitted changes, so every run is one reviewable `git diff` and
+  can be undone with `git restore`.
+- Files are written atomically (temp file, then rename) and read back.
+- Writing `tags` checks Obsidian's tag syntax (letters, digits, `_`, `-` and
+  `/` for nesting; not all digits), so `move domain tags` stops on values like
+  `GPU kernels` until they're replaced. Uppercase tags get a warning: Bases
+  matches tags case-insensitively but groups them case-sensitively.
 
 ## Development
 

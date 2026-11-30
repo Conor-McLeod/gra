@@ -8,10 +8,11 @@ from typing import Annotated
 import typer
 
 from gra import github, memos, notion, vault
+from gra.meta import meta_app
 
 app = typer.Typer(
     add_completion=False,
-    help="A small CLI for creating new pages in my Obsidian vault.",
+    help="A small CLI for managing my Obsidian vault.",
     no_args_is_help=True,
 )
 
@@ -26,6 +27,7 @@ transcripts_app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(transcripts_app, name="transcripts")
+app.add_typer(meta_app, name="meta")
 
 # Where transcript notes go. Symlinked into the vault, so it isn't under --vault.
 TRANSCRIPTS_DIR = Path.home() / "voice-memo-transcripts"
@@ -87,7 +89,7 @@ DomainOption = Annotated[
 
 @app.callback()
 def main() -> None:
-    """A small CLI for creating new pages in my Obsidian vault."""
+    """A small CLI for managing my Obsidian vault."""
 
 
 def _err(message: str) -> typer.Exit:
