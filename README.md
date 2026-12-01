@@ -21,18 +21,18 @@ The vault defaults to `~/main-vault`. Set it with `--vault PATH` or the
 
 ## Commands
 
-### `gra new gh <URL> [-d DOMAIN ...]`
+### `gra new gh <URL> [-t TAG ...]`
 
 Creates a note for a GitHub pull request or issue at
 `Issues and PRs/OWNER-REPO-NUMBER.md`.
 
 ```sh
-gra new gh https://github.com/pytorch/pytorch/pull/12345 -d cuda -d cpp
+gra new gh https://github.com/pytorch/pytorch/pull/12345 -t cuda -t cpp
 ```
 
 ```yaml
 created at: 2026-10-21T14:03:12
-domain:
+tags:
   - cuda
   - cpp
 github: pr            # or issue
@@ -45,8 +45,9 @@ opened: 2026-10-01T09:30:00
 ```
 
 - Only fields that never change are copied, so notes don't go stale.
-- `-d/--domain` can be repeated. Without it, gra warns that the note will
-  show up under "Needs a domain".
+- `-t/--tag` can be repeated. Tags must be valid Obsidian tags and
+  lowercase (`gpu`, not `GPU`); gra stops with an error otherwise. Without
+  any, gra warns and leaves `tags` out.
 - Requires the GitHub CLI `gh`, signed in with `gh auth login`.
 
 ### `gra new resource <NOTION-URL-OR-ID>`
@@ -55,14 +56,13 @@ Creates a note for a resource in the Notion database **MLSys resources** at
 `Resources/TITLE.md`, or at `Books/TITLE/TITLE.md` when Type is `book`.
 
 ```sh
-gra new resource https://app.notion.com/p/3fea39e73411819ebc7ec5b1761f5e2e
+gra new resource https://app.notion.com/p/3fea39e73411819ebc7ec5b1761f5e2e -t cuda
 ```
 
 ```yaml
 created at: 2026-10-21T14:03:12
-domain:               # from Topic
-  - GPU kernels
-  - hardware architecture
+tags:                 # from -t, if given
+  - cuda
 resource: article     # from Type
 notion: https://app.notion.com/p/3fea39e73411819ebc7ec5b1761f5e2e
 url: https://simonveitner.substack.com/p/introduction-to-tensor-core-arithmetic
@@ -72,10 +72,9 @@ title: Introduction to tensor core arithmetic
 - The argument can be an `app.notion.com/p/...` or `notion.so/...` page URL
   (query strings such as `?pvs=4` are fine) or a bare page ID. gra refuses
   pages that aren't in MLSys resources.
-- `domain` comes from the Notion page's Topic. Notion is the source of
-  truth, so there is no `-d` option. To recategorise a resource, change its
-  Topic in Notion. If the page has no Topic, gra warns that the note will
-  show up under "Needs a domain".
+- The page's Topic is **not** copied. Notion's topics are their own
+  vocabulary, kept in Notion; the vault's subject tags come only from
+  `-t/--tag` (same rules as `new gh`), and are left out if none are given.
 - Status is left out on purpose. It changes over time and stays in Notion.
 - The file name is the title with `/ \ : * ? " < > | # ^ [ ]` removed.
 - gra only reads from Notion; it never writes to it.
@@ -89,8 +88,8 @@ title: Introduction to tensor core arithmetic
 
 ### `gra new dsa <NOTION-URL-OR-ID>`
 
-Creates a note for a problem in the Notion database **DSA Problems** at
-`DSA/NUMBER NAME.md`, e.g. `DSA/1 Two Sum.md`.
+Creates a note for a problem in the Notion database **DSA Problems** as a
+topic page at the vault root, `NUMBER. NAME.md`, e.g. `1. Two Sum.md`.
 
 ```sh
 gra new dsa https://app.notion.com/p/40ea39e73411801cab09ff4575e6709c
@@ -99,8 +98,8 @@ gra new dsa 40ea39e73411801cab09ff4575e6709c
 
 ```yaml
 created at: 2026-11-30T14:03:12
-domain:
-  - DSA
+tags:
+  - dsa
 number: 1
 title: Two Sum
 difficulty: Easy
@@ -114,23 +113,22 @@ url: https://leetcode.com/problems/two-sum/
 
 - Takes the same kinds of argument as `new resource` (a Notion page URL or
   a bare page ID), and refuses pages that aren't in DSA Problems.
-- `domain` is always `DSA`.
+- `tags` is always `dsa`, plus any `-t/--tag` (same rules as `new gh`).
 - Status is left out on purpose. It changes over time and stays in Notion.
 - If the page has no Number, the file name is just the name, with a warning.
-- The `DSA/` folder must already exist in the vault.
 
 ### `gra meta`: edit frontmatter
 
 Edits the YAML frontmatter of existing notes without touching anything else.
 
 ```sh
-gra meta values domain                        # count a key's values (read-only)
+gra meta values tags                          # count a key's values (read-only)
 gra meta move domain tags                     # dry run: print the diff
 gra meta move domain tags --apply             # write it
-gra meta replace domain "GPU kernels" cuda --apply
+gra meta replace tags gpu cuda --apply
 gra meta remove type --if-empty --no-recurse --apply
 gra meta rename opened published -p "Issues and PRs" --apply
-gra meta set status seen --where domain=cuda --apply
+gra meta set status seen --where tags=cuda --apply
 gra meta add tags python/stdlib -p os.md -p sys.md --apply
 gra meta drop tags draft --has tags --apply
 ```

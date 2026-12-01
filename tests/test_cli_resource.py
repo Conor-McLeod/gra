@@ -54,9 +54,6 @@ def test_writes_note(fake_ntn, vault_dir):
     assert lines[0] == "---"
     assert lines[1].startswith("created at: 20")
     assert lines[2:] == [
-        "domain:",
-        "  - GPU kernels",
-        "  - hardware architecture",
         "resource: article",
         "notion: https://app.notion.com/p/3fea39e73411819ebc7ec5b1761f5e2e",
         "url: https://simonveitner.substack.com/p/introduction-to-tensor-core-arithmetic",
@@ -127,15 +124,21 @@ def test_not_in_resources(fake_ntn, vault_dir):
     assert "not in the MLSys resources database" in result.output
 
 
-def test_no_topic_warns(fake_ntn, vault_dir):
-    page = json.loads(json.dumps(PAGE))
-    page["properties"]["Topic"]["multi_select"] = []
-    fake_ntn(stdout=json.dumps(page))
-    result = run(PAGE_URL, "--vault", str(vault_dir))
+def test_tags_come_from_option_not_topic(fake_ntn, vault_dir):
+    fake_ntn(stdout=json.dumps(PAGE))
+    result = run(PAGE_URL, "-t", "cuda", "-t", "gpu/kernels", "--vault", str(vault_dir))
     assert result.exit_code == 0, result.output
-    assert "Needs a domain" in result.output
     note = (vault_dir / "Resources" / "Introduction to tensor core arithmetic.md").read_text()
-    assert "domain:\nresource:" in note
+    assert "tags:\n  - cuda\n  - gpu/kernels\nresource:" in note
+    assert "GPU kernels" not in note
+
+
+@pytest.mark.parametrize("bad", ["GPU", "kv cache", "a&b", "123"])
+def test_rejects_invalid_tags(fake_ntn, vault_dir, bad):
+    fake_ntn(stdout=json.dumps(PAGE))
+    result = run(PAGE_URL, "-t", bad, "--vault", str(vault_dir))
+    assert result.exit_code == 1
+    assert not (vault_dir / "Resources" / "Introduction to tensor core arithmetic.md").exists()
 
 
 def _book_page(title="Designing Data-Intensive Applications", type_name="book"):
@@ -162,9 +165,6 @@ def test_writes_book_in_subfolder(fake_ntn, vault_dir, type_name):
     assert lines[0] == "---"
     assert lines[1].startswith("created at: 20")
     assert lines[2:] == [
-        "domain:",
-        "  - GPU kernels",
-        "  - hardware architecture",
         f"resource: {type_name}",
         "notion: https://app.notion.com/p/3fea39e73411819ebc7ec5b1761f5e2e",
         "url: https://simonveitner.substack.com/p/introduction-to-tensor-core-arithmetic",

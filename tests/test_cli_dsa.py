@@ -35,7 +35,7 @@ PAGE = {
 @pytest.fixture
 def vault_dir(tmp_path):
     root = tmp_path / "vault"
-    (root / "DSA").mkdir(parents=True)
+    root.mkdir()
     return root
 
 
@@ -48,12 +48,12 @@ def test_writes_note(fake_ntn, vault_dir):
     result = run(PAGE_URL, "--vault", str(vault_dir))
     assert result.exit_code == 0, result.output
 
-    lines = (vault_dir / "DSA" / "1 Two Sum.md").read_text().splitlines()
+    lines = (vault_dir / "1. Two Sum.md").read_text().splitlines()
     assert lines[0] == "---"
     assert lines[1].startswith("created at: 20")
     assert lines[2:] == [
-        "domain:",
-        "  - DSA",
+        "tags:",
+        "  - dsa",
         "number: 1",
         "title: Two Sum",
         "difficulty: Easy",
@@ -74,12 +74,12 @@ def test_no_number(fake_ntn, vault_dir):
     result = run(PAGE_URL, "--vault", str(vault_dir))
     assert result.exit_code == 0, result.output
     assert "no Number" in result.output
-    assert (vault_dir / "DSA" / "Two Sum.md").is_file()
+    assert (vault_dir / "Two Sum.md").is_file()
 
 
 def test_refuses_to_overwrite(fake_ntn, vault_dir):
     fake_ntn(stdout=json.dumps(PAGE))
-    existing = vault_dir / "DSA" / "1 Two Sum.md"
+    existing = vault_dir / "1. Two Sum.md"
     existing.write_text("mine")
     result = run(PAGE_URL, "--vault", str(vault_dir))
     assert result.exit_code == 1
@@ -87,11 +87,11 @@ def test_refuses_to_overwrite(fake_ntn, vault_dir):
     assert existing.read_text() == "mine"
 
 
-def test_missing_folder(fake_ntn, tmp_path):
+def test_extra_tags(fake_ntn, vault_dir):
     fake_ntn(stdout=json.dumps(PAGE))
-    result = run(PAGE_URL, "--vault", str(tmp_path))
-    assert result.exit_code == 1
-    assert "DSA does not exist" in result.output
+    result = run(PAGE_URL, "-t", "hash-map", "-t", "dsa", "--vault", str(vault_dir))
+    assert result.exit_code == 0, result.output
+    assert "tags:\n  - dsa\n  - hash-map\nnumber:" in (vault_dir / "1. Two Sum.md").read_text()
 
 
 def test_rejects_resource_page(fake_ntn, vault_dir):
@@ -120,4 +120,4 @@ def test_accepts_ids_and_urls(fake_ntn, vault_dir, ref):
     fake_ntn(stdout=json.dumps(PAGE))
     result = run(ref, "--vault", str(vault_dir))
     assert result.exit_code == 0, result.output
-    assert (vault_dir / "DSA" / "1 Two Sum.md").is_file()
+    assert (vault_dir / "1. Two Sum.md").is_file()

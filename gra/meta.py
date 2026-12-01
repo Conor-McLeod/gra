@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import difflib
 import os
-import re
 import shutil
 import subprocess
 from collections import Counter
@@ -21,7 +20,7 @@ from typing import Annotated
 import typer
 
 from gra import frontmatter as fm
-from gra.vault import DEFAULT_VAULT
+from gra.vault import DEFAULT_VAULT, TAG_RE
 
 meta_app = typer.Typer(
     help=(
@@ -30,11 +29,6 @@ meta_app = typer.Typer(
     ),
     no_args_is_help=True,
 )
-
-# Obsidian tag syntax: letters, digits, _, - and / for nesting, and at least
-# one character that isn't a digit.
-_TAG_RE = re.compile(r"^(?!/)(?!.*//)(?!.*/$)[\w/-]*[^\W\d][\w/-]*$")
-
 
 # --- options -------------------------------------------------------------------
 
@@ -150,7 +144,7 @@ def _tag_problems(edit: fm.Edit, old: fm.Document | None) -> list[str]:
     for tag in new_tags:
         if str(tag) in old_tags:
             continue
-        if not isinstance(tag, str) or not _TAG_RE.match(tag):
+        if not isinstance(tag, str) or not TAG_RE.match(tag):
             bad.append(
                 f"{tag!r} isn't a valid tag (letters, digits, _ - and /, not all digits)"
             )

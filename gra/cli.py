@@ -63,10 +63,9 @@ views:
 RESOURCES_DIR = "Resources"
 BOOKS_DIR = "Books"
 
-# Folder (relative to the vault root) that DSA problem notes go in, and the
-# domain they all get.
-DSA_DIR = "DSA"
-DSA_DOMAIN = "DSA"
+# The tag every DSA problem note gets. DSA notes are topic pages, so they go
+# at the vault root.
+DSA_TAG = "dsa"
 
 VaultOption = Annotated[
     Path,
@@ -77,12 +76,12 @@ VaultOption = Annotated[
     ),
 ]
 
-DomainOption = Annotated[
+TagOption = Annotated[
     list[str] | None,
     typer.Option(
-        "--domain",
-        "-d",
-        help="Subject the note is about (repeatable), e.g. -d cuda -d cpp.",
+        "--tag",
+        "-t",
+        help="Subject the note is about, lowercase (repeatable), e.g. -t cuda -t cpp.",
     ),
 ]
 
@@ -103,13 +102,26 @@ def _warn(message: str) -> None:
     typer.secho(f"Warning: {message}", fg=typer.colors.YELLOW, err=True)
 
 
+def _tags(tags: list[str] | None) -> list[str]:
+    """Validate ``--tag`` values (Obsidian syntax, lowercase), dropping repeats."""
+    out: list[str] = []
+    for tag in tags or []:
+        try:
+            vault.check_tag(tag)
+        except ValueError as exc:
+            raise _err(str(exc))
+        if tag not in out:
+            out.append(tag)
+    return out
+
+
 @new_app.command("gh")
 def new_gh(
     url: Annotated[
         str,
         typer.Argument(help="URL of the GitHub repository, pull request or issue."),
     ],
-    domain: DomainOption = None,
+    tag: TagOption = None,
     vault_dir: VaultOption = vault.DEFAULT_VAULT,
 ) -> None:
     """Create a note for a GitHub repository, pull request or issue.
@@ -119,6 +131,7 @@ def new_gh(
     embedded Base listing that repo's PR/issue notes. Frontmatter is filled
     from GitHub, using only fields that never change.
     """
+    tags = _tags(tag)
     try:
         ref = github.parse_url(url)
     except ValueError as exc:
@@ -143,12 +156,13 @@ def new_gh(
     except RuntimeError as exc:
         raise _err(str(exc))
 
-    if not domain:
-        _warn("no --domain given; the note will show up under 'Needs a domain'")
+    if not tags:
+        _warn("no --tag given; the note won't say what it's about")
 
-    frontmatter: dict[str, object] = {
-        "created at": vault.now(),
-        "domain": domain or None,
+    frontmatter: dict[str, object] = {"created at": vault.now()}
+    if tags:
+        frontmatter["tags"] = tags
+    frontmatter |= {
         "github": ref.kind,
         "url": data["url"],
         "repo": ref.slug,
@@ -263,6 +277,7 @@ def new_resource(
             help="URL or ID of a page in the Notion MLSys resources database."
         ),
     ],
+    tag: TagOption = None,
     vault_dir: VaultOption = vault.DEFAULT_VAULT,
 ) -> None:
     """Create a note for a resource in the Notion MLSys resources database.
@@ -270,10 +285,11 @@ def new_resource(
     Regular resources are written to "Resources/TITLE.md" with frontmatter
     filled from the Notion page, and an empty body. Books (Type = book) are
     written to "Books/TITLE/TITLE.md" in a new folder so additional book notes
-    can live alongside it. domain comes from the page's Topic: Notion is the
-    source of truth, so recategorise there. Status is left out on purpose,
-    since it changes over time.
+    can live alongside it. The page's Topic is not copied: Notion's topics are
+    a separate vocabulary, so tags come only from --tag. Status is left out on
+    purpose, since it changes over time.
     """
+    tags = _tags(tag)
     try:
         ref = notion.parse_ref(page)
     except ValueError as exc:
@@ -311,15 +327,10 @@ def new_resource(
         except (FileExistsError, FileNotFoundError) as exc:
             raise _err(str(exc))
 
-    if not fields["topics"]:
-        _warn(
-            "the Notion page has no Topic; the note will show up under 'Needs a domain' "
-            "(set Topic in Notion)"
-        )
-
-    frontmatter: dict[str, object] = {
-        "created at": vault.now(),
-        "domain": fields["topics"] or None,
+    frontmatter: dict[str, object] = {"created at": vault.now()}
+    if tags:
+        frontmatter["tags"] = tags
+    frontmatter |= {
         "resource": fields["type"],
         "notion": ref.url,
         "url": fields["url"],
@@ -343,13 +354,17 @@ def new_dsa(
         str,
         typer.Argument(help="URL or ID of a page in the Notion DSA Problems database."),
     ],
+    tag: TagOption = None,
     vault_dir: VaultOption = vault.DEFAULT_VAULT,
 ) -> None:
     """Create a note for a problem in the Notion DSA Problems database.
 
-    The note is written to "DSA/NUMBER NAME.md" (e.g. "DSA/1 Two Sum.md") with frontmatter filled from the Notion page, and an empty body.
-    Status is left out on purpose, since it changes over time.
+    The note is a topic page at the vault root, "NUMBER. NAME.md" (e.g.
+    "1. Two Sum.md"), tagged dsa plus any --tag, with frontmatter filled from
+    the Notion page and an empty body. Status is left out on purpose, since it
+    changes over time.
     """
+    tags = _tags([DSA_TAG, *(tag or [])])
     try:
         ref = notion.parse_ref(page)
     except ValueError as exc:
@@ -364,7 +379,7 @@ def new_dsa(
         raise _err(f"Notion page {ref.id} has no Name")
     name = fields["title"]
     if fields["number"] is not None:
-        name = f"{fields['number']} {name}"
+        name = f"{fields['number']}. {name}"
     else:
         _warn("the Notion page has no Number; the file name won't start with one")
     try:
@@ -372,7 +387,7 @@ def new_dsa(
     except ValueError as exc:
         raise _err(str(exc))
 
-    path = vault_dir.expanduser() / DSA_DIR / f"{stem}.md"
+    path = vault_dir.expanduser() / f"{stem}.md"
     try:
         vault.check_writable(path)
     except (FileExistsError, FileNotFoundError) as exc:
@@ -380,7 +395,7 @@ def new_dsa(
 
     frontmatter: dict[str, object] = {
         "created at": vault.now(),
-        "domain": [DSA_DOMAIN],
+        "tags": tags,
         "number": fields["number"],
         "title": fields["title"],
         "difficulty": fields["difficulty"],

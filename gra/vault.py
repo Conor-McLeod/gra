@@ -77,6 +77,26 @@ def render(frontmatter: dict[str, Any], body: str = "") -> str:
     return f"---\n{dump_yaml(frontmatter)}---\n{body}"
 
 
+# Obsidian tag syntax: letters, digits, _, - and / for nesting (no empty
+# segments), and at least one character that isn't a digit.
+TAG_RE = re.compile(r"^(?!/)(?!.*//)(?!.*/$)[\w/-]*[^\W\d][\w/-]*$")
+
+
+def check_tag(tag: str) -> str:
+    """Return ``tag`` if it's one gra will write on a new note, else raise ``ValueError``.
+
+    Beyond Obsidian's syntax, the vault's convention is lowercase only:
+    Bases groups tags case-sensitively, so ``DSA`` and ``dsa`` would split.
+    """
+    if not TAG_RE.match(tag):
+        raise ValueError(
+            f"{tag!r} isn't a valid tag (letters, digits, _ - and /, not all digits)"
+        )
+    if tag != tag.lower():
+        raise ValueError(f"{tag!r} should be lowercase ({tag.lower()!r})")
+    return tag
+
+
 # Characters that can't go in a page's file name: illegal on some OS
 # (/ \ : * ? " < > |) or meaningful in Obsidian links (# ^ [ ]).
 _UNSAFE_FILENAME_RE = re.compile(r'[/\\:*?"<>|#^\[\]]')

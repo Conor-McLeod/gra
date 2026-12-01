@@ -23,3 +23,14 @@ def test_safe_filename(title, expected):
 def test_safe_filename_empty(title):
     with pytest.raises(ValueError):
         vault.safe_filename(title)
+
+
+@pytest.mark.parametrize("tag", ["cuda", "python/stdlib", "c", "x86-64", "linear_algebra", "2d"])
+def test_check_tag_accepts(tag):
+    assert vault.check_tag(tag) == tag
+
+
+@pytest.mark.parametrize("tag", ["GPU", "kv cache", "a&b", "123", "/x", "x/", "a//b", "#cuda", ""])
+def test_check_tag_rejects(tag):
+    with pytest.raises(ValueError):
+        vault.check_tag(tag)
