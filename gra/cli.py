@@ -364,7 +364,9 @@ def new_dsa(
 
     The note is a topic page at the vault root, "NUMBER title.md" in lowercase
     (e.g. "1 two sum.md"), tagged dsa plus any --tag, with frontmatter filled from
-    LeetCode and an empty body.
+    LeetCode and a body holding the problem description, then a --- rule to
+    write under. LeetCode withholds premium problems' descriptions, so those
+    get a note saying so instead.
     """
     tags = _tags([DSA_TAG, *(tag or [])])
     try:
@@ -399,8 +401,15 @@ def new_dsa(
         "url": problem.url,
     }
 
+    if problem.content:
+        description = leetcode.to_markdown(problem.content)
+    else:
+        description = f"Premium problem: LeetCode only shows the description when signed in. See {problem.url}"
+        _warn("LeetCode didn't return a description (premium problem); the note says so instead")
+    body = f"\n# Problem description\n\n{description}\n\n---\n"
+
     try:
-        vault.write_page(path, vault.render(frontmatter))
+        vault.write_page(path, vault.render(frontmatter, body))
     except (FileExistsError, FileNotFoundError) as exc:
         raise _err(str(exc))
 

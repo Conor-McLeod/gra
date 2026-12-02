@@ -16,6 +16,8 @@ QUESTIONS = {
         "difficulty": "Easy",
         "isPaidOnly": False,
         "topicTags": [{"name": "Array", "slug": "array"}, {"name": "Hash Table", "slug": "hash-table"}],
+        "content": "<p>Given <code>nums</code>&nbsp;and <code>target</code>.</p>\n\n<p>&nbsp;</p>\n"
+        "<pre>\n<strong>Input:</strong> nums = [2,7]\n</pre>\n\n<ul>\n\t<li><code>2 &lt;= n &lt;= 10<sup>4</sup></code></li>\n</ul>",
     },
     "meeting-rooms": {
         "questionFrontendId": "252",
@@ -67,14 +69,32 @@ def test_writes_note(vault_dir):
         "premium: false",
         "url: https://leetcode.com/problems/two-sum/",
         "---",
+        "",
+        "# Problem description",
+        "",
+        "Given `nums` and `target`.",
+        "",
+        "```",
+        "Input: nums = [2,7]",
+        "```",
+        "",
+        "- `2 <= n <= 10^4`",
+        "",
+        "---",
     ]
 
 
-def test_premium_without_topics(vault_dir):
+def test_premium_without_description(vault_dir):
     result = run("meeting-rooms", "--vault", str(vault_dir))
     assert result.exit_code == 0, result.output
+    assert "didn't return a description" in result.output
     text = (vault_dir / "252 meeting rooms.md").read_text()
     assert "topics:\npremium: true\n" in text
+    assert text.endswith(
+        "---\n\n# Problem description\n\n"
+        "Premium problem: LeetCode only shows the description when signed in. "
+        "See https://leetcode.com/problems/meeting-rooms/\n\n---\n"
+    )
 
 
 def test_unknown_problem(vault_dir):

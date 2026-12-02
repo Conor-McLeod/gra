@@ -111,8 +111,25 @@ premium: false
 url: https://leetcode.com/problems/two-sum/
 ```
 
+The body is the problem description, converted from LeetCode's HTML to
+Markdown, followed by a rule to write your notes under:
+
+```markdown
+# Problem description
+
+Given an array of integers `nums` and an integer `target`, return ...
+
+---
+```
+
 - Takes a `leetcode.com/problems/SLUG/...` URL (anything after the slug is
   ignored) or a bare slug.
+- Superscripts and subscripts become `10^4` and `a_i`, since they're mostly
+  inside inline code, where Markdown can't render HTML. Images stay as links to
+  LeetCode's servers; they aren't downloaded into the vault.
+- LeetCode withholds premium problems' descriptions without a signed-in
+  session, so for those the section says so and links to the problem, with a
+  warning.
 - `tags` is always `dsa`, plus any `-t/--tag` (same rules as `new gh`).
 - Metadata comes from LeetCode's public GraphQL API; no login is needed.
 - Review tracking lives in the separate `dsa` CLI, not the vault.

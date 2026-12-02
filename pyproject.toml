@@ -5,6 +5,7 @@ description = "A small CLI for creating new pages in my Obsidian vault"
 readme = "README.md"
 requires-python = ">=3.13.7"
 dependencies = [
+    "markdownify>=1.2.4",
     "pyyaml>=6.0.2",
     "rich>=13.7.0",
     "typer>=0.25.1",

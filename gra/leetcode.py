@@ -14,6 +14,8 @@ import urllib.request
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from markdownify import markdownify
+
 ENDPOINT = "https://leetcode.com/graphql"
 
 QUERY = """
@@ -25,6 +27,7 @@ query question($slug: String!) {
     difficulty
     isPaidOnly
     topicTags { name slug }
+    content
   }
 }
 """
@@ -46,6 +49,9 @@ class Problem:
     difficulty: str
     paid_only: bool
     tags: tuple[Tag, ...]
+    # The description as LeetCode's HTML, or None when LeetCode withholds it
+    # (premium problems, without a signed-in session).
+    content: str | None = None
 
     @property
     def url(self) -> str:
@@ -54,6 +60,27 @@ class Problem:
 
 def problem_url(slug: str) -> str:
     return f"https://leetcode.com/problems/{slug}/"
+
+
+_SUP_RE = re.compile(r"<sup>(.*?)</sup>", re.S)
+_SUB_RE = re.compile(r"<sub>(.*?)</sub>", re.S)
+
+
+def to_markdown(html: str) -> str:
+    """Convert a problem description from LeetCode's HTML to Markdown.
+
+    Superscripts and subscripts become ``^x`` and ``_x`` first, because they
+    mostly sit inside ``<code>`` in constraints (``10<sup>4</sup>``), where
+    Markdown can't render HTML and dropping the tag would leave ``104``.
+    """
+    html = _SUP_RE.sub(r"^\1", html)
+    html = _SUB_RE.sub(r"_\1", html)
+    # Before converting: markdownify drops a non-breaking space at the end of
+    # bold text ("<strong>Follow-up:&nbsp;</strong>Can" -> "**Follow-up:**Can").
+    html = html.replace("&nbsp;", " ").replace("\xa0", " ")
+    text = markdownify(html, heading_style="ATX", bullets="-")
+    text = "\n".join(line.rstrip() for line in text.splitlines())
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
 def parse_slug(arg: str) -> str:
@@ -133,6 +160,7 @@ def fetch(slug: str) -> Problem:
             difficulty=question["difficulty"],
             paid_only=bool(question["isPaidOnly"]),
             tags=tuple(Tag(slug=t["slug"], name=t["name"]) for t in question["topicTags"] or []),
+            content=question.get("content") or None,
         )
     except (KeyError, TypeError, ValueError):
         raise RuntimeError("LeetCode's response was missing fields; its API may have changed")
