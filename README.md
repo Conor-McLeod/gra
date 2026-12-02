@@ -88,9 +88,9 @@ title: Introduction to tensor core arithmetic
 
 ### `gra new dsa <LEETCODE-URL-OR-SLUG>`
 
-Creates a note for a LeetCode problem as a topic page at the vault root,
-`NUMBER title.md` in lowercase, e.g. `1 two sum.md`, with everything filled in from
-LeetCode.
+Creates a note for a LeetCode problem in `DSA Problems/`, named
+`NUMBER title.md` in lowercase, e.g. `DSA Problems/1 two sum.md`, with
+everything filled in from LeetCode. The folder must already exist.
 
 ```sh
 gra new dsa https://leetcode.com/problems/two-sum/

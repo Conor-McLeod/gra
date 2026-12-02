@@ -63,9 +63,10 @@ views:
 RESOURCES_DIR = "Resources"
 BOOKS_DIR = "Books"
 
-# The tag every DSA problem note gets. DSA notes are topic pages, so they go
-# at the vault root.
+# The tag every DSA problem note gets, and the folder (relative to the vault
+# root) the notes go in.
 DSA_TAG = "dsa"
+DSA_DIR = "DSA Problems"
 
 VaultOption = Annotated[
     Path,
@@ -362,7 +363,7 @@ def new_dsa(
 ) -> None:
     """Create a note for a LeetCode problem.
 
-    The note is a topic page at the vault root, "NUMBER title.md" in lowercase
+    The note goes in "DSA Problems/" as "NUMBER title.md" in lowercase
     (e.g. "1 two sum.md"), tagged dsa plus any --tag, with frontmatter filled from
     LeetCode and a body holding the problem description, then a --- rule to
     write under. LeetCode withholds premium problems' descriptions, so those
@@ -384,7 +385,7 @@ def new_dsa(
     except ValueError as exc:
         raise _err(str(exc))
 
-    path = vault_dir.expanduser() / f"{stem}.md"
+    path = vault_dir.expanduser() / DSA_DIR / f"{stem}.md"
     try:
         vault.check_writable(path)
     except (FileExistsError, FileNotFoundError) as exc:
