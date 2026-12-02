@@ -86,36 +86,36 @@ title: Introduction to tensor core arithmetic
   vault. For books, gra creates `Books/TITLE/` and stops with an error if it
   already exists.
 
-### `gra new dsa <NOTION-URL-OR-ID>`
+### `gra new dsa <LEETCODE-URL-OR-SLUG>`
 
-Creates a note for a problem in the Notion database **DSA Problems** as a
-topic page at the vault root, `NUMBER. NAME.md`, e.g. `1. Two Sum.md`.
+Creates a note for a LeetCode problem as a topic page at the vault root,
+`NUMBER title.md` in lowercase, e.g. `1 two sum.md`, with everything filled in from
+LeetCode.
 
 ```sh
-gra new dsa https://app.notion.com/p/40ea39e73411801cab09ff4575e6709c
-gra new dsa 40ea39e73411801cab09ff4575e6709c
+gra new dsa https://leetcode.com/problems/two-sum/
+gra new dsa two-sum
 ```
 
 ```yaml
-created at: 2026-11-30T14:03:12
+created at: 2026-12-02T14:03:12
 tags:
   - dsa
 number: 1
 title: Two Sum
 difficulty: Easy
-category:             # from Category
-  - Array & Hashing
-list:                 # from List
-  - Blind 75
-notion: https://app.notion.com/p/40ea39e73411801cab09ff4575e6709c
+topics:               # LeetCode's topic tags
+  - Array
+  - Hash Table
+premium: false
 url: https://leetcode.com/problems/two-sum/
 ```
 
-- Takes the same kinds of argument as `new resource` (a Notion page URL or
-  a bare page ID), and refuses pages that aren't in DSA Problems.
+- Takes a `leetcode.com/problems/SLUG/...` URL (anything after the slug is
+  ignored) or a bare slug.
 - `tags` is always `dsa`, plus any `-t/--tag` (same rules as `new gh`).
-- Status is left out on purpose. It changes over time and stays in Notion.
-- If the page has no Number, the file name is just the name, with a warning.
+- Metadata comes from LeetCode's public GraphQL API; no login is needed.
+- Review tracking lives in the separate `dsa` CLI, not the vault.
 
 ### `gra meta`: edit frontmatter
 

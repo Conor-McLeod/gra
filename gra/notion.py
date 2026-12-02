@@ -1,7 +1,6 @@
 """Notion access helpers for gra.
 
-Fetches pages from the MLSys resources and DSA Problems databases by
-shelling out to Notion's official CLI ``ntn``, so authentication is whatever
+Fetches pages from the MLSys resources database by shelling out to Notion's official CLI ``ntn``, so authentication is whatever
 ``ntn login`` already set up (or ``NOTION_API_TOKEN``, which ``ntn`` reads
 itself). gra only reads from Notion; it never writes to it.
 
@@ -41,11 +40,6 @@ RESOURCES = Database(
     name="MLSys resources",
     database_id="3f3a39e7-3411-802a-b0b1-c942a2416bb7",
     data_source_id="3f3a39e7-3411-8095-80f7-000b7e21a5bd",
-)
-DSA_PROBLEMS = Database(
-    name="DSA Problems",
-    database_id="40ea39e7-3411-808d-9d04-fff090f70993",
-    data_source_id="40ea39e7-3411-80e8-99dc-000bfafb3c60",
 )
 
 # A page ID: 32 hex digits, optionally dashed 8-4-4-4-12.
@@ -210,24 +204,4 @@ def resource_fields(page: dict[str, Any]) -> dict[str, Any]:
         "url": _property(page, "URL", "url") or None,
         "type": select.get("name") or None,
         "topics": _names(page, "Topic"),
-    }
-
-
-def problem_fields(page: dict[str, Any]) -> dict[str, Any]:
-    """Pull the DSA Problems fields out of a Notion API page object.
-
-    Returns ``title`` (str, may be empty), ``number`` (int or None),
-    ``difficulty`` (str or None), ``categories`` and ``lists`` (lists of str)
-    and ``url`` (str or None). Status is left out on purpose: it changes over
-    time and stays in Notion.
-    """
-    number = _property(page, "Number", "number")
-    difficulty = _property(page, "Difficulty", "select") or {}
-    return {
-        "title": _plain_title(page, "Name"),
-        "number": int(number) if isinstance(number, (int, float)) else None,
-        "difficulty": difficulty.get("name") or None,
-        "categories": _names(page, "Category"),
-        "lists": _names(page, "List"),
-        "url": _property(page, "Link", "url") or None,
     }

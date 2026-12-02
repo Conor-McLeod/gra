@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from gra import github, memos, notion, vault
+from gra import github, leetcode, memos, notion, vault
 from gra.meta import meta_app
 
 app = typer.Typer(
@@ -350,40 +350,35 @@ def new_resource(
 
 @new_app.command("dsa")
 def new_dsa(
-    page: Annotated[
+    problem_ref: Annotated[
         str,
-        typer.Argument(help="URL or ID of a page in the Notion DSA Problems database."),
+        typer.Argument(
+            metavar="PROBLEM",
+            help="LeetCode problem URL or slug, e.g. https://leetcode.com/problems/two-sum/ or two-sum.",
+        ),
     ],
     tag: TagOption = None,
     vault_dir: VaultOption = vault.DEFAULT_VAULT,
 ) -> None:
-    """Create a note for a problem in the Notion DSA Problems database.
+    """Create a note for a LeetCode problem.
 
-    The note is a topic page at the vault root, "NUMBER. NAME.md" (e.g.
-    "1. Two Sum.md"), tagged dsa plus any --tag, with frontmatter filled from
-    the Notion page and an empty body. Status is left out on purpose, since it
-    changes over time.
+    The note is a topic page at the vault root, "NUMBER title.md" in lowercase
+    (e.g. "1 two sum.md"), tagged dsa plus any --tag, with frontmatter filled from
+    LeetCode and an empty body.
     """
     tags = _tags([DSA_TAG, *(tag or [])])
     try:
-        ref = notion.parse_ref(page)
+        slug = leetcode.parse_slug(problem_ref)
     except ValueError as exc:
         raise _err(str(exc))
 
     try:
-        fields = notion.problem_fields(notion.fetch(ref, notion.DSA_PROBLEMS))
-    except RuntimeError as exc:
+        problem = leetcode.fetch(slug)
+    except (LookupError, RuntimeError) as exc:
         raise _err(str(exc))
 
-    if not fields["title"]:
-        raise _err(f"Notion page {ref.id} has no Name")
-    name = fields["title"]
-    if fields["number"] is not None:
-        name = f"{fields['number']}. {name}"
-    else:
-        _warn("the Notion page has no Number; the file name won't start with one")
     try:
-        stem = vault.safe_filename(name)
+        stem = vault.safe_filename(f"{problem.number} {problem.title.lower()}")
     except ValueError as exc:
         raise _err(str(exc))
 
@@ -396,13 +391,12 @@ def new_dsa(
     frontmatter: dict[str, object] = {
         "created at": vault.now(),
         "tags": tags,
-        "number": fields["number"],
-        "title": fields["title"],
-        "difficulty": fields["difficulty"],
-        "category": fields["categories"] or None,
-        "list": fields["lists"] or None,
-        "notion": ref.url,
-        "url": fields["url"],
+        "number": problem.number,
+        "title": problem.title,
+        "difficulty": problem.difficulty,
+        "topics": [t.name for t in problem.tags] or None,
+        "premium": problem.paid_only,
+        "url": problem.url,
     }
 
     try:
